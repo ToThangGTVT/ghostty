@@ -3509,6 +3509,25 @@ keybind: Keybinds = .{},
 /// editor, etc.
 @"macos-titlebar-proxy-icon": MacTitlebarProxyIcon = .visible,
 
+/// Where to show the tabs of a window on macOS.
+///
+/// Valid values are:
+///
+///   * `top` - Use the native macOS tab bar.
+///   * `left` - Show the tabs vertically in a sidebar on the left.
+///   * `right` - Show the tabs vertically in a sidebar on the right.
+///
+/// The sidebar can be resized by dragging its edge, and toggled with
+/// "Show/Hide Tab Bar" in the View menu.
+///
+/// `left` and `right` have no effect if `macos-titlebar-style` is `hidden` or
+/// `window-decoration` is `none`, since those don't support tabs. If
+/// `macos-titlebar-style` is `tabs`, then `transparent` is used instead.
+///
+/// The default value is `left`. Changing this option at runtime only applies
+/// to new windows.
+@"macos-tabs-location": enum { top, left, right } = .left,
+
 /// Controls the windowing behavior when dropping a file or folder
 /// onto the Ghostty icon in the macOS dock.
 ///

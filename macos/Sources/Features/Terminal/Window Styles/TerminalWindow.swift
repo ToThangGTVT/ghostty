@@ -303,6 +303,8 @@ class TerminalWindow: NSWindow {
     }
 
     private func tabBarDidAppear() {
+        if hideNativeTabBarIfNeeded() { return }
+
         // Remove our reset zoom accessory. For some reason having a SwiftUI
         // titlebar accessory causes our content view scaling to be wrong.
         // Removing it fixes it, we just need to remember to add it again later.

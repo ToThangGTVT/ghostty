@@ -87,7 +87,8 @@ extension NSWindow {
 
     /// Returns the [private] NSTabBar view, if it exists.
     var tabBarView: NSView? {
-        titlebarView?.firstDescendant(withClassName: "NSTabBar")
+        if usesVerticalTabs { return nil }
+        return titlebarView?.firstDescendant(withClassName: "NSTabBar")
     }
 
     /// Returns tab button views in visual order from left to right.
