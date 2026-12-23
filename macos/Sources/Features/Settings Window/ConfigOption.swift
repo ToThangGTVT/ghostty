@@ -50,9 +50,9 @@ struct ConfigOption: Identifiable, Equatable {
         return paragraph.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// True if the option has no effect on macOS.
+    /// True if the option has no effect on macOS or in this fork, which has updates disabled.
     var isUnsupported: Bool {
-        if ["gtk-", "linux-", "x11-", "freetype-"].contains(where: key.hasPrefix) { return true }
+        if ["gtk-", "linux-", "x11-", "freetype-", "auto-update"].contains(where: key.hasPrefix) { return true }
         if ["class", "language", "async-backend"].contains(key) { return true }
         let docs = docs.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
         return docs.range(
@@ -210,7 +210,7 @@ enum ConfigCategory: String, CaseIterable, Identifiable {
         (.shell, ["command-palette", "command", "initial-command", "env", "input", "wait-after", "working-directory",
                   "shell-integration", "term", "abnormal-", "scrollback-"]),
         (.notifications, ["bell-", "notify-", "app-notifications", "desktop-notifications", "progress-style"]),
-        (.macos, ["macos-", "auto-update", "undo-timeout"]),
+        (.macos, ["macos-", "undo-timeout"]),
     ]
 
     static func category(for key: String) -> ConfigCategory {

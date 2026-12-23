@@ -90,9 +90,9 @@ class UpdateDriver: NSObject, SPUUserDriver {
             retry: { [weak self, weak viewModel] in
                 viewModel?.state = .idle
                 DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
+                    guard self != nil else { return }
                     guard let delegate = NSApp.delegate as? AppDelegate else { return }
-                    delegate.checkForUpdates(self)
+                    delegate.updateController.checkForUpdates()
                 }
             },
             dismiss: {
