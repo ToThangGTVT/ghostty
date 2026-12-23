@@ -190,6 +190,8 @@ class AppDelegate: NSObject,
 
     private let appIconUpdater = AppIconUpdater()
 
+    @MainActor private lazy var workspaceMenu = WorkspaceMenu(ghostty)
+
     @MainActor private lazy var menuShortcutManager = Ghostty.MenuShortcutManager()
 
     override init() {
@@ -261,6 +263,8 @@ class AppDelegate: NSObject,
 
         // This registers the Ghostty => Services menu to exist.
         NSApp.servicesMenu = menuServices
+
+        if let menuNewTab { workspaceMenu.install(after: menuNewTab) }
 
         // Setup a local event monitor for app-level keyboard shortcuts. See
         // localEventHandler for more info why.
@@ -392,6 +396,7 @@ class AppDelegate: NSObject,
         // First launch stuff
         if !applicationHasBecomeActive {
             applicationHasBecomeActive = true
+            if derivedConfig.initialWindow { ClosedWindows.shared.reopenAll(ghostty) }
 
             // Let's launch our first window. We only do this if we have no other windows. It
             // is possible to have other windows in a few scenarios:
@@ -490,6 +495,8 @@ class AppDelegate: NSObject,
                 return true
             }
         }
+
+        if ClosedWindows.shared.reopenAll(ghostty) { return false }
 
         // No visible windows, open a new one.
         _ = TerminalController.newWindow(ghostty)

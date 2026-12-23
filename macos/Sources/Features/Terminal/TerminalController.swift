@@ -61,6 +61,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     /// What the vertical tabs sidebar shows for this tab.
     let tabInfo = VerticalTabInfo()
 
+    /// Set right before closing the window because its last tab is closed. Otherwise closing the
+    /// window keeps its tabs, see ClosedWindows.
+    private var willDeleteTabs = false
+    private var isDeletingTabs = false
+
     /// The notification cancellable for focused surface property changes.
     private var surfaceAppearanceCancellables: Set<AnyCancellable> = []
 
@@ -719,8 +724,10 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         // 1 window, closing the window
         if withConfirmation {
+            willDeleteTabs = true
             closeWindow(nil)
         } else {
+            isDeletingTabs = true
             closeWindowImmediately()
         }
     }
@@ -729,6 +736,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard let window = window else { return }
         guard let tabGroup = window.tabGroup,
                 tabGroup.windows.count > 1 else {
+            isDeletingTabs = true
             closeWindowImmediately()
             return
         }
@@ -878,6 +886,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         cancelPendingInitialPresentation()
 
         registerUndoForCloseWindow()
+        if restorable, !isDeletingTabs { ClosedWindows.shared.add(window) }
 
         if let tabGroup = window.tabGroup, tabGroup.windows.count > 1 {
             tabGroup.windows.forEach { window in
@@ -1039,6 +1048,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     static private func closeAllWindowsImmediately() {
         let undoManager = (NSApp.delegate as? AppDelegate)?.undoManager
         undoManager?.beginUndoGrouping()
+        all.forEach { $0.isDeletingTabs = false }
         all.forEach { $0.closeWindowImmediately() }
         undoManager?.setActionName("Close All Windows")
         undoManager?.endUndoGrouping()
@@ -1060,6 +1070,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     convenience init(_ ghostty: Ghostty.App, with undoState: UndoState) {
         self.init(ghostty, withSurfaceTree: undoState.surfaceTree)
         tabInfo.section = undoState.tabSection
+        ClosedWindows.shared.discard(containing: undoState.surfaceTree)
 
         // Show the window and restore its frame
         showWindow(nil)
@@ -1366,6 +1377,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     @IBAction func closeTab(_ sender: Any?) {
         guard let window = window else { return }
         guard window.tabGroup?.windows.count ?? 0 > 1 else {
+            willDeleteTabs = true
             closeWindow(sender)
             return
         }
@@ -1482,6 +1494,8 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     }
 
     @IBAction override func closeWindow(_ sender: Any?) {
+        isDeletingTabs = willDeleteTabs
+        willDeleteTabs = false
         guard let window = window else { return }
 
         // We need to check all the windows in our tab group for confirmation
@@ -1533,6 +1547,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             )
 
             if [.OK, .alertFirstButtonReturn].contains(response) {
+                // The user is closing the window, so keep the tab
+                if let tab = controller.window { ClosedWindows.shared.add(tab, onlyTab: true) }
+
                 // Close this tab
                 controller.closeTabImmediately()
                 continue

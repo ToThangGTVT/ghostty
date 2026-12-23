@@ -80,6 +80,7 @@ struct TerminalCommandPaletteView: View {
         // so that "Foo:" sorts before "Foo Bar:". Use sortKey as a tie-breaker
         // for stable ordering when titles are equal.
         options.append(contentsOf: sortedTerminalPaletteOptions(jumpOptions + terminalOptions))
+        options.append(contentsOf: workspaceOptions)
         return options
     }
 
