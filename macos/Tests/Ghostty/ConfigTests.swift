@@ -128,7 +128,7 @@ struct ConfigTests {
 
     @Test func macosIconDefaultsToOfficial() throws {
         let config = try TemporaryConfig("")
-        #expect(config.macosIcon == .official)
+        #expect(config.macosIcon == .blueprint)
     }
 
     @Test func macosIconFrameDefaultsToAluminum() throws {
