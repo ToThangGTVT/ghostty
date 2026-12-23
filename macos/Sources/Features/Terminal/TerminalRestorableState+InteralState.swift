@@ -15,6 +15,10 @@ extension TerminalRestorableState {
         let effectiveFullscreenMode: FullscreenMode?
         let tabColor: TerminalTabColor?
         let titleOverride: String?
+
+        // MARK: - Vertical tabs
+        // Optional and only in this fork, so it doesn't use up a version number.
+        var tabSection: VerticalTabSection?
     }
 }
 
@@ -26,6 +30,7 @@ extension TerminalRestorableState.InternalState where ViewType == Ghostty.Surfac
             effectiveFullscreenMode: controller.fullscreenStyle?.fullscreenMode,
             tabColor: (controller.window as? TerminalWindow)?.tabColor,
             titleOverride: controller.titleOverride,
+            tabSection: controller.tabInfo.section,
         )
     }
 }

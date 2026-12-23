@@ -76,6 +76,9 @@ final class TerminalRestorableState: TerminalRestorable {
     var titleOverride: String? {
         internalState.titleOverride
     }
+    var tabSection: VerticalTabSection? {
+        internalState.tabSection
+    }
 
     /// Internal State we use to perform unit tests
     ///
@@ -170,6 +173,9 @@ class TerminalWindowRestoration: NSObject, NSWindowRestoration {
 
         // Restore the tab title override
         c.titleOverride = state.titleOverride
+
+        // Restore the pinned state or group in the vertical tabs sidebar
+        c.tabInfo.section = state.tabSection ?? .none
 
         // Setup our restored state on the controller
         // Find the focused surface in surfaceTree

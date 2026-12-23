@@ -34,12 +34,6 @@ struct VerticalTabsTests {
         #expect(top.effectiveTitlebarStyle == .tabs)
     }
 
-    @Test func moveDestinationIsClamped() {
-        #expect(VerticalTabsModel.destination(from: 1, by: 1, count: 4) == 2)
-        #expect(VerticalTabsModel.destination(from: 1, by: -5, count: 4) == 0)
-        #expect(VerticalTabsModel.destination(from: 1, by: 9, count: 4) == 3)
-    }
-
     @Test func settingsPersistAndClamp() throws {
         let suite = "VerticalTabsTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -49,10 +43,14 @@ struct VerticalTabsTests {
         #expect(settings.effectiveWidth == VerticalTabsSettings.defaultWidth)
         settings.setWidth(10_000)
         settings.toggleVisible()
+        settings.setCollapsed(true, group: "a")
+        settings.setCollapsed(true, group: "b")
+        settings.setCollapsed(false, group: "b")
         #expect(settings.effectiveWidth == 0)
 
         let reloaded = VerticalTabsSettings(defaults: defaults)
         #expect(reloaded.width == VerticalTabsSettings.widthRange.upperBound)
         #expect(!reloaded.isVisible)
+        #expect(reloaded.collapsedGroups == ["a"])
     }
 }

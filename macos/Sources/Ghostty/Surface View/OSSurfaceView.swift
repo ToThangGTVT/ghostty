@@ -55,6 +55,9 @@ extension Ghostty {
         /// A message sent from `ghostty_surface_t` when a child process exited
         @Published private(set) var childExitedMessage: ChildExitedMessage?
 
+        /// The state of the last command run by the shell, see CommandState.
+        @Published var commandState: CommandState = .idle
+
         var surface: ghostty_surface_t? {
             nil
         }

@@ -58,6 +58,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     /// The configuration derived from the Ghostty config so we don't need to rely on references.
     private(set) var derivedConfig: DerivedConfig
 
+    /// What the vertical tabs sidebar shows for this tab.
+    let tabInfo = VerticalTabInfo()
+
     /// The notification cancellable for focused surface property changes.
     private var surfaceAppearanceCancellables: Set<AnyCancellable> = []
 
@@ -77,6 +80,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         self.derivedConfig = DerivedConfig(ghostty.config)
 
         super.init(ghostty, baseConfig: base, surfaceTree: tree)
+        tabInfo.attach(to: self)
 
         // Setup our notifications for behaviors
         let center = NotificationCenter.default
@@ -444,6 +448,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // Create a new window and add it to the parent
         let controller = TerminalController.init(ghostty, withBaseConfig: baseConfig)
         controller.isBackgroundOpaque = parentController.isBackgroundOpaque
+        controller.tabInfo.inheritSection(from: parentController.tabInfo)
         guard let window = controller.window else { return controller }
 
         // If the parent is miniaturized, then macOS exhibits really strange behaviors
@@ -788,6 +793,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         // Iterate through all tabs except the current one.
         for window in tabGroup.windows where window != self.window {
+            // Pinned tabs are kept open
+            if window.isPinnedTab { continue }
+
             // We ignore any non-terminal tabs. They don't currently exist and we can't
             // properly undo them anyways so I'd rather ignore them and get a bug report
             // later if and when we introduce non-terminal tabs.
@@ -1045,11 +1053,13 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         let focusedSurface: UUID?
         let tabIndex: Int?
         weak var tabGroup: NSWindowTabGroup?
+        let tabSection: VerticalTabSection
         let tabColor: TerminalTabColor
     }
 
     convenience init(_ ghostty: Ghostty.App, with undoState: UndoState) {
         self.init(ghostty, withSurfaceTree: undoState.surfaceTree)
+        tabInfo.section = undoState.tabSection
 
         // Show the window and restore its frame
         showWindow(nil)
@@ -1112,6 +1122,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             focusedSurface: focusedSurface?.id,
             tabIndex: window.tabGroup?.windows.firstIndex(of: window),
             tabGroup: window.tabGroup,
+            tabSection: tabInfo.section,
             tabColor: (window as? TerminalWindow)?.tabColor ?? .none)
     }
 
@@ -1296,6 +1307,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
     override func windowDidBecomeKey(_ notification: Notification) {
         super.windowDidBecomeKey(notification)
+        tabInfo.acknowledge()
         self.relabelTabs()
         self.fixTabBar()
     }
@@ -1382,6 +1394,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard tabGroup.windows.contains(where: { window in
             // Ignore ourself
             if window == self.window { return false }
+
+            // Pinned tabs are kept open
+            if window.isPinnedTab { return false }
 
             // Ignore non-terminals
             guard let controller = window.windowController as? TerminalController else {
@@ -1542,6 +1557,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
     override func focusedSurfaceDidChange(to: Ghostty.SurfaceView?) {
         super.focusedSurfaceDidChange(to: to)
+        tabInfo.scheduleUpdate()
 
         // We always cancel our event listener
         surfaceAppearanceCancellables.removeAll()

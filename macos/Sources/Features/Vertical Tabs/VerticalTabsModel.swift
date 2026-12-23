@@ -12,14 +12,36 @@ final class VerticalTabsModel: ObservableObject {
         let color: TerminalTabColor
         let shortcut: String?
         let isSelected: Bool
+        let section: VerticalTabSection
+        let info: VerticalTabInfo?
 
         var controller: TerminalController? {
             window?.windowController as? TerminalController
         }
+
+        func matches(_ query: String) -> Bool {
+            [title, info?.directory, section.groupName]
+                .contains { $0?.localizedStandardContains(query) ?? false }
+        }
     }
+
+    /// Posted when something the sidebars can't observe changed, such as the color of a tab.
+    private static let didChange = Notification.Name("com.mitchellh.ghostty.verticalTabsDidChange")
 
     @Published private(set) var tabs: [Tab] = []
     @Published var backgroundColor: NSColor?
+    @Published var filter = ""
+
+    var query: String { filter.trimmingCharacters(in: .whitespaces) }
+
+    var filteredTabs: [Tab] { tabs.filter { $0.matches(query) } }
+
+    /// The names of the groups in this window, in the order they are shown.
+    var groupNames: [String] {
+        tabs.compactMap(\.section.groupName).reduce(into: []) { names, name in
+            if !names.contains(name) { names.append(name) }
+        }
+    }
 
     private weak var window: NSWindow?
     private weak var observedGroup: NSWindowTabGroup?
@@ -27,6 +49,8 @@ final class VerticalTabsModel: ObservableObject {
     private var titleCancellables: Set<AnyCancellable> = []
     private var windowCancellables: Set<AnyCancellable> = []
     private var refreshScheduled = false
+    /// The order that we failed to sort, so that we don't endlessly retry.
+    private var unsortableOrder: [NSWindow] = []
 
     func attach(to window: NSWindow) {
         guard self.window !== window else { return }
@@ -41,6 +65,9 @@ final class VerticalTabsModel: ObservableObject {
                 .sink { [weak self] _ in self?.scheduleRefresh() }
                 .store(in: &windowCancellables)
         }
+        center.publisher(for: Self.didChange, object: nil)
+            .sink { [weak self] _ in self?.scheduleRefresh() }
+            .store(in: &windowCancellables)
         center.publisher(for: .ghosttyConfigDidChange, object: nil)
             .sink { [weak self] _ in self?.scheduleRefresh() }
             .store(in: &windowCancellables)
@@ -72,6 +99,9 @@ final class VerticalTabsModel: ObservableObject {
 
         (window as? TerminalWindow)?.hideNativeTabBarIfNeeded()
 
+        // Only one of the sidebars may move tabs.
+        if let group, group.selectedWindow === window { sortTabs(in: group) }
+
         var windows = group?.windows ?? []
         if windows.isEmpty { windows = [window] }
 
@@ -93,13 +123,16 @@ final class VerticalTabsModel: ObservableObject {
                     ? config?.keyboardShortcut(for: "goto_tab:\(index + 1)").map { "\($0)" }
                     : nil,
                 // A window is only visible while it is the selected tab.
-                isSelected: tabWindow === window)
+                isSelected: tabWindow === window,
+                section: tabWindow.tabInfo?.section ?? .none,
+                info: tabWindow.tabInfo)
         }
     }
 
     // MARK: Actions
 
     func select(_ tab: Tab) {
+        filter = ""
         tab.window?.makeKeyAndOrderFront(nil)
     }
 
@@ -107,24 +140,121 @@ final class VerticalTabsModel: ObservableObject {
         (window?.windowController as? TerminalController)?.newTab(nil)
     }
 
+    /// Stop filtering and return to the terminal.
+    func endFiltering() {
+        filter = ""
+        guard let surface = (window?.windowController as? TerminalController)?.focusedSurface else { return }
+        window?.makeFirstResponder(surface)
+    }
+
     func setColor(_ color: TerminalTabColor, for tab: Tab) {
         (tab.window as? TerminalWindow)?.tabColor = color
-        scheduleRefresh()
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
-    /// The index a tab ends up at when moved by the given number of positions.
-    static func destination(from index: Int, by amount: Int, count: Int) -> Int {
-        min(max(index + amount, 0), count - 1)
+    @MainActor func setSection(_ section: VerticalTabSection, for tabs: [Tab]) {
+        for tab in tabs { tab.info?.section = section }
+        // Sort right away. Otherwise a tab removed from the middle of its group looks like a tab
+        // that was moved into the group.
+        if let group = window?.tabGroup {
+            let windows = group.windows
+            let order = VerticalTabsLayout.order(windows.map { $0.tabInfo?.section ?? .none })
+            Self.arrange(order.map { windows[$0] }, in: group)
+        }
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
-    /// Move a tab by the given number of positions, clamped to the ends of the list.
-    func move(_ tab: Tab, by amount: Int) {
-        guard let moved = tab.window,
-              let group = moved.tabGroup,
-              let from = group.windows.firstIndex(of: moved) else { return }
+    @MainActor func promptNewGroup(for tab: Tab) {
+        prompt(message: "New Group", button: "Create", value: "") { [weak self] name in
+            VerticalTabsSettings.shared.setCollapsed(false, group: name)
+            self?.setSection(.group(name), for: [tab])
+        }
+    }
+
+    @MainActor func promptRename(group: String) {
+        prompt(message: "Rename Group", button: "Rename", value: group) { [weak self] name in
+            guard let self, name != group else { return }
+            let settings = VerticalTabsSettings.shared
+            settings.setCollapsed(settings.collapsedGroups.contains(group), group: name)
+            setSection(.group(name), for: tabs(in: group))
+        }
+    }
+
+    func tabs(in group: String) -> [Tab] {
+        tabs.filter { $0.section == .group(group) }
+    }
+
+    @MainActor private func prompt(
+        message: String,
+        button: String,
+        value: String,
+        completion: @escaping (String) -> Void
+    ) {
+        guard let window else { return }
+        NSAlert.promptForText(message: message, button: button, value: value, in: window, completion: completion)
+    }
+
+    /// Drop a tab below the given row, or at the top if it is nil.
+    @MainActor func drop(_ tab: Tab, after target: VerticalTabsLayout.Item?) {
+        // Something else may have changed the tabs during the drag.
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }),
+              let group = window?.tabGroup,
+              group.windows.elementsEqual(tabs.map(\.window), by: { $0 === $1 }) else { return }
+
+        let (order, section) = VerticalTabsLayout.drop(
+            index,
+            after: target,
+            sections: tabs.map(\.section),
+            collapsed: VerticalTabsSettings.shared.collapsedGroups)
+        let windows = order.compactMap { tabs[$0].window }
+        guard windows.count == tabs.count else { return }
+        tab.info?.section = section
+        Self.arrange(windows, in: group)
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+    }
+
+    // MARK: Order
+
+    @MainActor private func sortTabs(in group: NSWindowTabGroup) {
         let windows = group.windows
-        let to = Self.destination(from: from, by: amount, count: windows.count)
-        guard to != from else { return }
+        guard windows.count > 1 else { return }
+
+        var sections = windows.map { $0.tabInfo?.section ?? .none }
+        if let selected = windows.firstIndex(where: { $0 === group.selectedWindow }),
+           let name = VerticalTabsLayout.surroundingGroup(of: selected, in: sections) {
+            sections[selected] = .group(name)
+            windows[selected].tabInfo?.section = .group(name)
+        }
+
+        let sorted = VerticalTabsLayout.order(sections).map { windows[$0] }
+        guard sorted != windows, unsortableOrder != windows else { return }
+        Self.arrange(sorted, in: group)
+        unsortableOrder = group.windows == sorted ? [] : group.windows
+    }
+
+    /// Move the tabs of a group so that they are in the given order.
+    private static func arrange(_ windows: [NSWindow], in group: NSWindowTabGroup) {
+        // A single moved tab must not be handled as if all tabs that it passes were moved.
+        let current = group.windows
+        guard current != windows, Set(current) == Set(windows) else { return }
+        let start = zip(current, windows).prefix { $0 === $1 }.count
+        let end = windows.count - zip(current.reversed(), windows.reversed()).prefix { $0 === $1 }.count
+        if current[start] === windows[end - 1],
+           current[(start + 1)..<end].elementsEqual(windows[start..<(end - 1)]) {
+            move(current[start], to: end - 1, in: group)
+            return
+        }
+
+        for (index, window) in windows.enumerated() where group.windows[index] !== window {
+            move(window, to: index, in: group)
+            // AppKit refused to move it.
+            guard group.windows.count == windows.count, group.windows[index] === window else { return }
+        }
+    }
+
+    private static func move(_ moved: NSWindow, to: Int, in group: NSWindowTabGroup) {
+        let windows = group.windows
+        guard let from = windows.firstIndex(of: moved), to != from else { return }
 
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 0
