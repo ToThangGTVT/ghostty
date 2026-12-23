@@ -130,6 +130,7 @@ extension Ghostty {
         func openConfig() {
             let str = configPath ?? Ghostty.AllocatedString(ghostty_config_open_path()).string
             guard !str.isEmpty else { return }
+            if SettingsWindowController.open(path: str, app: self) { return }
             let fileURL = URL(fileURLWithPath: str).absoluteString
             fileURL.withCString { cStr in
                 let action = ghostty_action_open_url_s(
