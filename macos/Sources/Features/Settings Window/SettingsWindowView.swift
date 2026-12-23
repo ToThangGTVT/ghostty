@@ -175,14 +175,16 @@ private struct SettingsListEditor: View {
                     .accessibilityLabel("Remove \(value)")
                 }
             }
-            if isAdding {
+            if isAdding || (values.isEmpty && option.kind == .font) {
                 SettingsValueEditor(model: model, option: option, value: "", isWide: true) { new in
                     guard !new.isEmpty else { return }
                     model.set(values + [new], for: option)
                     if model.errors[option.key] == nil { isAdding = false }
                 }
             } else {
-                Button { isAdding = true } label: { Label("Add", systemImage: "plus") }
+                Button { isAdding = true } label: {
+                    Label(option.kind == .font ? "Add Fallback Font" : "Add", systemImage: "plus")
+                }
                     .controlSize(.small)
                     .accessibilityLabel("Add \(option.title)")
             }
@@ -210,22 +212,7 @@ private struct SettingsValueEditor: View {
                 .toggleStyle(.switch)
 
         case .choice(let choices):
-            if isCustom {
-                field
-            } else {
-                Picker(option.title, selection: Binding(
-                    get: { value },
-                    set: { $0 == Self.customTag ? (isCustom = true) : commit($0) }
-                )) {
-                    if value.isEmpty { Text("Default").tag("") }
-                    ForEach(choices, id: \.self) { Text($0).tag($0) }
-                    if !value.isEmpty, !choices.contains(value) { Text(value).tag(value) }
-                    Divider()
-                    Text("Custom…").tag(Self.customTag)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
+            choice(choices)
 
         case .fraction:
             SettingsSlider(title: option.title, value: value, commit: commit)
@@ -237,20 +224,59 @@ private struct SettingsValueEditor: View {
             }
 
         case .theme:
-            HStack {
-                field
-                SettingsChooser(title: "Choose Theme", choices: model.themes, commit: commit)
-            }
+            SettingsChooser(title: "Choose Theme", value: value, choices: model.themes, commit: commit)
+                .frame(maxWidth: 260)
 
         case .font:
-            HStack {
-                field
-                SettingsChooser(title: "Choose Font", choices: model.fonts, commit: commit)
+            SettingsChooser(
+                title: "Choose Font",
+                value: value,
+                choices: model.fonts,
+                preferred: option.key == "window-title-font-family" ? nil : ("Monospaced only", model.monospacedFonts),
+                previewsFont: true,
+                commit: commit)
+                .frame(maxWidth: isWide ? .infinity : 260)
+
+        case .fontStyle:
+            choice(model.fontStyles(for: option))
+
+        case .number:
+            HStack(spacing: 4) {
+                SettingsTextField(title: option.title, value: value, commit: commit)
+                    .frame(width: 80)
+                Stepper(option.title, onIncrement: { step(1) }, onDecrement: { step(-1) })
+                    .labelsHidden()
+                    // Some of these also accept other formats, such as two values.
+                    .disabled(Double(value) == nil)
             }
 
         case .text:
             field
         }
+    }
+
+    @ViewBuilder private func choice(_ choices: [String]) -> some View {
+        if isCustom {
+            field
+        } else {
+            Picker(option.title, selection: Binding(
+                get: { value },
+                set: { $0 == Self.customTag ? (isCustom = true) : commit($0) }
+            )) {
+                if value.isEmpty { Text("Default").tag("") }
+                ForEach(choices, id: \.self) { Text($0).tag($0) }
+                if !value.isEmpty, !choices.contains(value) { Text(value).tag(value) }
+                Divider()
+                Text("Custom…").tag(Self.customTag)
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
+    private func step(_ amount: Double) {
+        guard let number = Double(value) else { return }
+        commit(String(format: "%g", max(0, number + amount)))
     }
 
     private static let customTag = "\u{0}custom"
@@ -336,38 +362,90 @@ private struct SettingsColorWell: View {
     }
 }
 
-/// A button that shows a searchable list of values.
+/// Shows the value as a button that opens a searchable list to choose another one.
 private struct SettingsChooser: View {
     let title: String
+    let value: String
     let choices: [String]
+    /// A subset of the choices to show by default and the name of the checkbox for it.
+    var preferred: (title: String, choices: [String])?
+    var previewsFont = false
     let commit: (String) -> Void
 
     @State private var isPresented = false
+    @State private var onlyPreferred = true
     @State private var query = ""
 
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
     private var filtered: [String] {
-        query.isEmpty ? choices : choices.filter { $0.localizedCaseInsensitiveContains(query) }
+        let available = onlyPreferred ? preferred?.choices ?? choices : choices
+        return trimmedQuery.isEmpty
+            ? available
+            : available.filter { $0.localizedCaseInsensitiveContains(trimmedQuery) }
     }
 
     var body: some View {
-        Button { isPresented = true } label: { Image(systemName: "chevron.up.chevron.down") }
-            .help(title)
-            .accessibilityLabel(title)
-            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                VStack(spacing: 0) {
-                    TextField("Search", text: $query)
-                        .textFieldStyle(.roundedBorder)
-                        .padding(8)
-                    List(filtered, id: \.self) { choice in
-                        Button { commit(choice) } label: {
-                            Text(choice)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+        Button { isPresented = true } label: {
+            HStack {
+                Text(value.isEmpty ? "\(title)…" : value)
+                    .font(font(value))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down").foregroundColor(.secondary)
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) { list }
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading) {
+                TextField("Search", text: $query, prompt: Text("Search"))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { if let first = filtered.first { choose(first) } }
+                if let preferred {
+                    Toggle(preferred.title, isOn: $onlyPreferred)
+                }
+            }
+            .padding(10)
+            Divider()
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(filtered, id: \.self) { row($0, text: $0) }
+                    // Anything else that is valid, such as the path of a theme.
+                    if !trimmedQuery.isEmpty, !choices.contains(trimmedQuery) {
+                        row(trimmedQuery, text: "Use “\(trimmedQuery)”")
                     }
                 }
-                .frame(width: 280, height: 340)
+                .onAppear { proxy.scrollTo(value, anchor: .center) }
             }
+        }
+        .frame(width: 320, height: 400)
+    }
+
+    private func row(_ choice: String, text: String) -> some View {
+        Button { choose(choice) } label: {
+            HStack {
+                Text(text).font(font(choice)).lineLimit(1)
+                Spacer()
+                if choice == value { Image(systemName: "checkmark").foregroundColor(.accentColor) }
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(choice)
+    }
+
+    private func font(_ name: String) -> Font? {
+        previewsFont && choices.contains(name) ? .custom(name, size: 13) : nil
+    }
+
+    private func choose(_ choice: String) {
+        isPresented = false
+        query = ""
+        commit(choice)
     }
 }

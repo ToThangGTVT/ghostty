@@ -11,6 +11,10 @@ struct ConfigOption: Identifiable, Equatable {
         case color
         case theme
         case font
+        /// A named style of the configured font family.
+        case fontStyle
+        /// A small whole number.
+        case number
         case text
     }
 
@@ -89,6 +93,7 @@ struct ConfigOption: Identifiable, Equatable {
     private static func kind(key: String, docs: String, value: String) -> Kind {
         if key == "theme" { return .theme }
         if key.hasPrefix("font-family") || key == "window-title-font-family" { return .font }
+        if key.hasPrefix("font-style") { return .fontStyle }
         if let choices = knownChoices[key] { return .choice(choices) }
         if key.hasSuffix("-opacity") || key == "bell-audio-volume" { return .fraction }
         if value.range(of: "^#[0-9a-f]{6}$", options: .regularExpression) != nil || colorKeys.contains(key) {
@@ -97,6 +102,7 @@ struct ConfigOption: Identifiable, Equatable {
 
         let choices = documentedChoices(docs)
         if choices.count > 1, value.isEmpty || choices.contains(value) { return .choice(choices) }
+        if let number = Int(value), (0...1000).contains(number) { return .number }
         return value == "true" || value == "false" ? .toggle : .text
     }
 

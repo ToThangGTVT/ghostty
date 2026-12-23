@@ -11,6 +11,11 @@ import AppKit
 
     private(set) var themes: [String] = []
     private(set) lazy var fonts = NSFontManager.shared.availableFontFamilies.sorted()
+    private(set) lazy var monospacedFonts: [String] = {
+        let names = NSFontManager.shared.availableFontNames(with: .fixedPitchFontMask) ?? []
+        let families = Set(names.compactMap { NSFont(name: $0, size: 12)?.familyName })
+        return fonts.filter { families.contains($0) || $0.localizedCaseInsensitiveContains("mono") }
+    }()
 
     let url: URL
     private let reload: () -> Void
@@ -85,6 +90,14 @@ import AppKit
         // The last value wins, and an empty one means the default.
         guard let value = file.values(for: option.key).last, !value.isEmpty else { return option.defaultValue }
         return value
+    }
+
+    /// The styles the configured font family has, for the options that take the name of one.
+    func fontStyles(for option: ConfigOption) -> [String] {
+        let key = option.key.replacingOccurrences(of: "font-style", with: "font-family")
+        let family = file.values(for: key).first ?? file.values(for: "font-family").first ?? ""
+        let members = NSFontManager.shared.availableMembers(ofFontFamily: family) ?? []
+        return ["default", "false"] + members.compactMap { $0[1] as? String }
     }
 
     // MARK: Writing

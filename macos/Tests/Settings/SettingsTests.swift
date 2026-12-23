@@ -64,7 +64,7 @@ struct ConfigOptionTests {
         many = b
         """)
         #expect(options.map(\.key) == ["mode", "flag", "color", "empty", "other", "many"])
-        #expect(options.map(\.kind) == [.choice(["on", "off"]), .toggle, .color, .text, .text, .text])
+        #expect(options.map(\.kind) == [.choice(["on", "off"]), .toggle, .color, .text, .number, .text])
         #expect(options[0].summary == "Mode. Valid values:")
         #expect(options[3].defaults.isEmpty)
         #expect(options[3].docs == "Docs")
@@ -90,6 +90,7 @@ struct ConfigOptionTests {
         #expect(model.options.count > 150)
         #expect(model.options(in: .popular).count == ConfigCategory.popularKeys.count)
         #expect(!model.themes.isEmpty)
+        #expect(model.monospacedFonts.contains("Menlo"))
         func option(_ key: String) throws -> ConfigOption {
             try #require(model.options.first { $0.key == key })
         }
@@ -97,6 +98,8 @@ struct ConfigOptionTests {
         model.set("20", for: try option("font-size"))
         model.set("left", for: try option("macos-option-as-alt"))
         #expect(model.errors.isEmpty)
+        #expect(try option("font-size").kind == .number)
+        #expect(model.fontStyles(for: try option("font-style-bold")) == ["default", "false"])
         let expected = "# Mine\nfont-size = 20\nmacos-option-as-alt = left\n"
         #expect(try String(contentsOf: target, encoding: .utf8) == expected)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
