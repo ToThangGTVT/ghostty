@@ -38,7 +38,8 @@ final class VerticalTabsContainer: TerminalViewContainer {
         sidebar.sizingOptions = []
 
         let handle = VerticalTabsResizeHandle(location: location, settings: settings)
-        for view in [sidebar, handle] {
+        let separator = VerticalTabsTitlebarSeparator()
+        for view in [sidebar, handle, separator] {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.clipsToBounds = true
             addSubview(view)
@@ -52,6 +53,10 @@ final class VerticalTabsContainer: TerminalViewContainer {
             handle.topAnchor.constraint(equalTo: topAnchor),
             handle.bottomAnchor.constraint(equalTo: bottomAnchor),
             handle.widthAnchor.constraint(equalToConstant: 5),
+            separator.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            separator.leadingAnchor.constraint(equalTo: leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: trailingAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 1),
         ] + (location == .left ? [
             sidebar.leadingAnchor.constraint(equalTo: leadingAnchor),
             handle.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
@@ -104,6 +109,14 @@ final class VerticalTabsContainer: TerminalViewContainer {
             // This can be called while SwiftUI is rendering.
             DispatchQueue.main.async { [model] in model.backgroundColor = color }
         }
+    }
+}
+
+/// A thin line between the titlebar and the content, matching the one next to the sidebar.
+private final class VerticalTabsTitlebarSeparator: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.separatorColor.setFill()
+        bounds.fill()
     }
 }
 
