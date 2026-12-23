@@ -91,7 +91,7 @@ private struct VerticalTabRow: View {
         .frame(height: Self.height)
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.primary.opacity(tab.isSelected ? 0.14 : isHovering ? 0.07 : 0))
+                .fill(backgroundColor)
         )
         .contentShape(Rectangle())
         .help(tab.title)
@@ -112,6 +112,14 @@ private struct VerticalTabRow: View {
         .accessibilityAction { model.select(tab) }
     }
 
+    /// Rows with a tab color are always tinted, and more strongly when selected or hovered.
+    private var backgroundColor: Color {
+        if let color = tab.color.displayColor {
+            return Color(color).opacity(tab.isSelected ? 0.45 : isHovering ? 0.28 : 0.18)
+        }
+        return Color.primary.opacity(tab.isSelected ? 0.14 : isHovering ? 0.07 : 0)
+    }
+
     @ViewBuilder private var menu: some View {
         Button("New Tab") { model.newTab() }
         Divider()
@@ -124,9 +132,15 @@ private struct VerticalTabRow: View {
         Button("Rename Tab...") { tab.controller?.promptTabTitle() }
         Menu("Tab Color") {
             ForEach(TerminalTabColor.allCases, id: \.self) { color in
-                Toggle(color.localizedName, isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { tab.color == color },
-                    set: { _ in model.setColor(color, for: tab) }))
+                    set: { _ in model.setColor(color, for: tab) })) {
+                    Label {
+                        Text(color.localizedName)
+                    } icon: {
+                        Image(nsImage: color.swatchImage(selected: false))
+                    }
+                }
             }
         }
     }
