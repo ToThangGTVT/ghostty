@@ -45,6 +45,7 @@ struct VerticalTabsView: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(.secondary)
+            .backport.pointerStyle(.link)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
@@ -174,6 +175,7 @@ private struct VerticalTabsFilterField: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(.secondary)
+                .backport.pointerStyle(.link)
                 .help("Clear Filter")
                 .accessibilityLabel("Clear Filter")
             }
@@ -262,6 +264,7 @@ private struct VerticalTabGroupHeader: View {
         .frame(height: Self.height)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .backport.pointerStyle(.link)
         .onTapGesture(perform: toggle)
         .contextMenu {
             Button("Rename Group...") { model.promptRename(group: name) }
@@ -396,6 +399,7 @@ private struct VerticalTabRow: View {
         .contentShape(Rectangle())
         .help(tooltip)
         .onHover { isHovering = $0 }
+        .backport.pointerStyle(.link)
         .onTapGesture { model.select(tab) }
         .offset(y: dragOffset)
         // The global space is required because the row itself moves with the drag.
