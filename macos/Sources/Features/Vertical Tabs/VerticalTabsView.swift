@@ -393,8 +393,16 @@ private struct VerticalTabRow: View {
         .padding(.horizontal, 8)
         .frame(height: Self.height)
         .background(
-            RoundedRectangle(cornerRadius: 6)
+            Rectangle()
                 .fill(backgroundColor)
+                .overlay(alignment: .leading) {
+                    if tab.isSelected {
+                        Rectangle()
+                            .fill(tab.color.displayColor.map { Color($0) } ?? .accentColor)
+                            .frame(width: 4)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
         )
         .contentShape(Rectangle())
         .help(tooltip)
